@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HookWatch — Webhook Delivery Monitor & Debugger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a28;
+    --border: #2a2a3d;
+    --text: #e4e4ef;
+    --text-dim: #8888a8;
+    --accent: #6c5ce7;
+    --accent-light: #a29bfe;
+    --green: #00cec9;
+    --red: #ff6b6b;
+    --yellow: #ffeaa7;
+    --gradient: linear-gradient(135deg, #6c5ce7, #00cec9);
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Inter', -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* Nav */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: rgba(10,10,15,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  nav .container { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .logo { font-weight: 800; font-size: 1.2rem; letter-spacing: -0.02em; }
+  .logo span { background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .nav-links { display: flex; gap: 24px; align-items: center; }
+  .nav-links a { color: var(--text-dim); text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: color 0.2s; }
+  .nav-links a:hover { color: var(--text); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 0.9rem;
+    text-decoration: none; cursor: pointer; border: none; transition: all 0.2s;
+    font-family: inherit;
+  }
+  .btn-primary { background: var(--gradient); color: #fff; }
+  .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); }
+
+  /* Hero */
+  .hero { padding: 140px 0 80px; text-align: center; position: relative; overflow: hidden; }
+  .hero::before {
+    content: ''; position: absolute; top: -50%; left: 50%; transform: translateX(-50%);
+    width: 800px; height: 800px; background: radial-gradient(circle, rgba(108,92,231,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(108,92,231,0.12); border: 1px solid rgba(108,92,231,0.3);
+    color: var(--accent-light); padding: 6px 14px; border-radius: 99px; font-size: 0.82rem; font-weight: 500;
+    margin-bottom: 24px;
+  }
+  .hero h1 {
+    font-size: clamp(2.4rem, 5vw, 3.8rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.03em;
+    margin-bottom: 20px;
+  }
+  .hero h1 .highlight { background: var(--gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .hero p { font-size: 1.15rem; color: var(--text-dim); max-width: 600px; margin: 0 auto 36px; }
+  .hero-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* Demo mock */
+  .demo-wrapper { max-width: 860px; margin: 40px auto 0; }
+  .demo-window {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; text-align: left;
+  }
+  .demo-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--surface2); border-bottom: 1px solid var(--border); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot-red { background: #ff5f57; }
+  .dot-yellow { background: #febc2e; }
+  .dot-green { background: #28c840; }
+  .demo-bar span { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: var(--text-dim); margin-left: 8px; }
+  .demo-body { padding: 20px 24px; }
+  .endpoint-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .status-ok { background: var(--green); box-shadow: 0 0 8px rgba(0,206,201,0.4); }
+  .status-warn { background: var(--yellow); }
+  .status-err { background: var(--red); }
+  .endpoint-name { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: var(--text); }
+  .endpoint-meta { font-size: 0.78rem; color: var(--text-dim); margin-left: auto; }
+  .metric-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .pill-green { background: rgba(0,206,201,0.15); color: var(--green); }
+  .pill-red { background: rgba(255,107,107,0.15); color: var(--red); }
+  .pill-yellow { background: rgba(255,234,167,0.15); color: var(--yellow); }
+
+  /* Problem */
+  .problem { padding: 80px 0; }
+  .section-label { font-size: 0.82rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-light); margin-bottom: 12px; }
+  .section-title { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 16px; }
+  .section-desc { color: var(--text-dim); font-size: 1.05rem; max-width: 640px; }
+  .problem-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-top: 40px; }
+  .problem-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px;
+  }
+  .problem-card .icon { font-size: 1.8rem; margin-bottom: 12px; }
+  .problem-card h3 { font-size: 1.05rem; font-weight: 700; margin-bottom: 8px; }
+  .problem-card p { font-size: 0.9rem; color: var(--text-dim); }
+
+  /* Features */
+  .features { padding: 80px 0; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-top: 40px; }
+  .feature-card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 28px;
+    transition: border-color 0.2s;
+  }
+  .feature-card:hover { border-color: var(--accent); }
+  .feature-card .icon { font-size: 1.6rem; margin-bottom: 14px; }
+  .feature-card h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 8px; }
+  .feature-card p { font-size: 0.9rem; color: var(--text-dim); }
+  .feature-tag {
+    display: inline-block; margin-top: 12px; padding: 3px 10px; border-radius: 99px;
+    background: rgba(108,92,231,0.12); color: var(--accent-light); font-size: 0.75rem; font-weight: 600;
+  }
+
+  /* How it works */
+  .how { padding: 80px 0; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; margin-top: 40px; }
+  .step { text-align: center; }
+  .step-num {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--gradient);
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem;
+    margin: 0 auto 16px;
+  }
+  .step h3 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+  .step p { font-size: 0.88rem; color: var(--text-dim); }
+
+  /* Pricing */
+  .pricing { padding: 80px 0; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px); margin-top: 40px; }
+  .pricing-card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 32px 28px;
+    display: flex; flex-direction: column;
+  }
+  .pricing-card.popular { border-color: var(--accent); position: relative; }
+  .pricing-card.popular::before {
+    content: 'Most Popular'; position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+    background: var(--gradient); color: #fff; padding: 3px 14px; border-radius: 99px; font-size: 0.75rem; font-weight: 700;
+  }
+  .pricing-card .tier { font-size: 0.82rem; font-weight: 600; color: var(--accent-light); text-transform: uppercase; letter-spacing: 0.06em; }
+  .pricing-card .price { font-size: 2.4rem; font-weight: 800; margin: 8px 0 4px; }
+  .pricing-card .price span { font-size: 0.9rem; font-weight: 500; color: var(--text-dim); }
+  .pricing-card .desc { font-size: 0.88rem; color: var(--text-dim); margin-bottom: 20px; }
+  .pricing-card ul { list-style: none; margin-bottom: 24px; flex-grow: 1; }
+  .pricing-card ul li { font-size: 0.88rem; padding: 6px 0; color: var(--text-dim); display: flex; align-items: center; gap: 8px; }
+  .pricing-card ul li::before { content: '✓'; color: var(--green); font-weight: 700; }
+  .pricing-card .btn { width: 100%; justify-content: center; }
+
+  /* Waitlist */
+  .waitlist { padding: 80px 0; text-align: center; }
+  .waitlist-box {
+    max-width: 520px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 48px 36px;
+  }
+  .waitlist-box h2 { font-size: 1.8rem; font-weight: 800; margin-bottom: 12px; }
+  .waitlist-box p { color: var(--text-dim); margin-bottom: 28px; }
+  .waitlist-form { display: flex; gap: 10px; }
+  .waitlist-form input {
+    flex: 1; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 0.95rem; font-family: inherit;
+    outline: none; transition: border-color 0.2s;
+  }
+  .waitlist-form input:focus { border-color: var(--accent); }
+  .waitlist-form button { padding: 12px 24px; }
+  .form-msg { margin-top: 12px; font-size: 0.85rem; min-height: 20px; }
+  .form-msg.success { color: var(--green); }
+  .form-msg.error { color: var(--red); }
+
+  /* Footer */
+  footer { padding: 32px 0; border-top: 1px solid var(--border); text-align: center; }
+  footer p { font-size: 0.82rem; color: var(--text-dim); }
+
+  @media (max-width: 640px) {
+    .hero { padding: 120px 0 60px; }
+    .waitlist-form { flex-direction: column; }
+    .pricing-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <div class="logo"><span>Hook</span>Watch</div>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#waitlist" class="btn btn-primary" style="padding:8px 16px;font-size:0.85rem;">Join Waitlist</a>
+    </div>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="container">
+    <div class="badge">🔔 Now in private beta</div>
+    <h1>Know when your <span class="highlight">webhooks fail</span> — before your users do</h1>
+    <p>HookWatch monitors, logs, and alerts on every webhook your app sends and receives. Stop debugging failed payments and lost events in the dark.</p>
+    <div class="hero-actions">
+      <a href="#waitlist" class="btn btn-primary">Join the Waitlist →</a>
+      <a href="#features" class="btn btn-ghost">See How It Works</a>
+    </div>
+    <div class="demo-wrapper">
+      <div class="demo-window">
+        <div class="demo-bar">
+          <div class="dot dot-red"></div>
+          <div class="dot dot-yellow"></div>
+          <div class="dot dot-green"></div>
+          <span>hookwatch.app/dashboard</span>
+        </div>
+        <div class="demo-body">
+          <div class="endpoint-row">
+            <div class="status-dot status-ok"></div>
+            <span class="endpoint-name">stripe/payment_intent.succeeded</span>
+            <span class="metric-pill pill-green">99.8%</span>
+            <span class="endpoint-meta">p95: 120ms · 2.4K evt/s</span>
+          </div>
+          <div class="endpoint-row">
+            <div class="status-dot status-warn"></div>
+            <span class="endpoint-name">shopify/orders/create</span>
+            <span class="metric-pill pill-yellow">94.2%</span>
+            <span class="endpoint-meta">p95: 890ms · 340 evt/s</span>
+          </div>
+          <div class="endpoint-row">
+            <div class="status-dot status-err"></div>
+            <span class="endpoint-name">github/push</span>
+            <span class="metric-pill pill-red">87.1%</span>
+            <span class="endpoint-meta">p95: 2.1s · 120 evt/s</span>
+          </div>
+          <div class="endpoint-row">
+            <div class="status-dot status-ok"></div>
+            <span class="endpoint-name">slack/event_callback</span>
+            <span class="metric-pill pill-green">99.9%</span>
+            <span class="endpoint-meta">p95: 45ms · 890 evt/s</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="problem" id="problem">
+  <div class="container">
+    <div class="section-label">The Problem</div>
+    <h2 class="section-title">Webhooks fail silently. You only find out when revenue drops.</h2>
+    <p class="section-desc">Stripe, Shopify, GitHub — every SaaS depends on webhooks. But when they fail, you're left guessing. No logs. No alerts. No idea what broke.</p>
+    <div class="problem-grid">
+      <div class="problem-card">
+        <div class="icon">💸</div>
+        <h3>Lost Revenue</h3>
+        <p>Failed payment webhooks mean unprocessed orders. You don't know until a customer complains — or worse, silently churns.</p>
+      </div>
+      <div class="problem-card">
+        <div class="icon">🔍</div>
+        <h3>Blind Debugging</h3>
+        <p>Your webhook provider says "delivered." The receiver says "never got it." Hours of log-diving with no answers.</p>
+      </div>
+      <div class="problem-card">
+        <div class="icon">📉</div>
+        <h3>Payload Drift</h3>
+        <p>Providers change their webhook formats without warning. Your integration breaks and you don't know why.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="features" id="features">
+  <div class="container">
+    <div class="section-label">Features</div>
+    <h2 class="section-title">Everything you need to own your webhook pipeline</h2>
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="icon">📡</div>
+        <h3>Webhook Proxy & Logging</h3>
+        <p>Route all webhooks through HookWatch. Every request and response is logged with headers, body, timing, and status.</p>
+        <span class="feature-tag">Core</span>
+      </div>
+      <div class="feature-card">
+        <div class="icon">📊</div>
+        <h3>Real-Time Metrics</h3>
+        <p>Success rate, p50/p95/p99 latency, retry rate — per endpoint, per provider, in real time.</p>
+        <span class="feature-tag">Core</span>
+      </div>
+      <div class="feature-card">
+        <div class="icon">🚨</div>
+        <h3>Smart Alerting</h3>
+        <p>Get notified when success rate drops, latency spikes, or 5xx bursts happen. Slack, email, PagerDuty.</p>
+        <span class="feature-tag">Core</span>
+      </div>
+      <div class="feature-card">
+        <div class="icon">🔬</div>
+        <h3>Payload Drift Detection</h3>
+        <p>We infer your webhook schema and alert you when fields change, disappear, or new ones appear.</p>
+        <span class="feature-tag">Pro</span>
+      </div>
+      <div class="feature-card">
+        <div class="icon">🧩</div>
+        <h3>SDKs for Node & Python</h3>
+        <p>Drop-in wrapper around fetch/axios or requests. Intercepts outbound webhooks automatically.</p>
+        <span class="feature-tag">Core</span>
+      </div>
+      <div class="feature-card">
+        <div class="icon">🔒</div>
+        <h3>PII Sanitization</h3>
+        <p>Emails, phone numbers, credit cards — automatically redacted before storage. GDPR-ready by default.</p>
+        <span class="feature-tag">Core</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="how" id="how">
+  <div class="container">
+    <div class="section-label">How It Works</div>
+    <h2 class="section-title">Up and running in 5 minutes</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <h3>Create an endpoint</h3>
+        <p>Sign up and create a HookWatch endpoint. Get a unique ingest URL.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <h3>Route webhooks</h3>
+        <p>Point your providers to your HookWatch URL. Or use our SDK to intercept outbound.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <h3>Forward & monitor</h3>
+        <p>HookWatch logs everything and forwards to your original endpoint. Zero code changes.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <h3>Get alerted</h3>
+        <p>Set alert rules. Get notified on Slack or email when something goes wrong.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="pricing" id="pricing">
+  <div class="container">
+    <div class="section-label">Pricing</div>
+    <h2 class="section-title">Start free, scale with usage</h2>
+    <div class="pricing-grid">
+      <div class="pricing-card">
+        <div class="tier">Free</div>
+        <div class="price">$0 <span>/mo</span></div>
+        <div class="desc">For side projects and testing</div>
+        <ul>
+          <li>1,000 webhooks / mo</li>
+          <li>7-day retention</li>
+          <li>Email alerts</li>
+          <li>1 team member</li>
+          <li>1 endpoint</li>
+        </ul>
+        <a href="#waitlist" class="btn btn-ghost">Join Waitlist</a>
+      </div>
+      <div class="pricing-card popular">
+        <div class="tier">Starter</div>
+        <div class="price">$29 <span>/mo</span></div>
+        <div class="desc">For growing SaaS teams</div>
+        <ul>
+          <li>10,000 webhooks / mo</li>
+          <li>30-day retention</li>
+          <li>Slack + email alerts</li>
+          <li>5 team members</li>
+          <li>10 endpoints</li>
+        </ul>
+        <a href="#waitlist" class="btn btn-primary">Join Waitlist</a>
+      </div>
+      <div class="pricing-card">
+        <div class="tier">Pro</div>
+        <div class="price">$99 <span>/mo</span></div>
+        <div class="desc">For production workloads</div>
+        <ul>
+          <li>100,000 webhooks / mo</li>
+          <li>90-day retention</li>
+          <li>All alert channels</li>
+          <li>Unlimited team</li>
+          <li>50 endpoints</li>
+          <li>Payload drift detection</li>
+        </ul>
+        <a href="#waitlist" class="btn btn-ghost">Join Waitlist</a>
+      </div>
+      <div class="pricing-card">
+        <div class="tier">Enterprise</div>
+        <div class="price">Custom</div>
+        <div class="desc">For orgs with special needs</div>
+        <ul>
+          <li>Unlimited webhooks</li>
+          <li>1-year retention</li>
+          <li>SSO & SAML</li>
+          <li>Self-hosted option</li>
+          <li>Dedicated support</li>
+          <li>SLA guarantee</li>
+        </ul>
+        <a href="#waitlist" class="btn btn-ghost">Contact Sales</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="waitlist" id="waitlist">
+  <div class="container">
+    <div class="waitlist-box">
+      <h2>Get early access</h2>
+      <p>Join the waitlist and be first to know when we launch. No spam, ever.</p>
+      <form class="waitlist-form" id="waitlistForm">
+        <input type="email" id="emailInput" placeholder="you@company.com" required>
+        <button type="submit" class="btn btn-primary">Join Waitlist</button>
+      </form>
+      <div class="form-msg" id="formMsg"></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p>© 2026 HookWatch. Built by developers, for developers.</p>
+  </div>
+</footer>
+
+<script>
+document.getElementById('waitlistForm').addEventListener('submit', function(e) {
+  e.preventDefault();
+  var email = document.getElementById('emailInput').value.trim();
+  var msg = document.getElementById('formMsg');
+  if (!email || !email.includes('@')) {
+    msg.textContent = 'Please enter a valid email address.';
+    msg.className = 'form-msg error';
+    return;
+  }
+  var list = JSON.parse(localStorage.getItem('hookwatch_waitlist') || '[]');
+  if (list.includes(email)) {
+    msg.textContent = 'You\'re already on the list! 🎉';
+    msg.className = 'form-msg success';
+    return;
+  }
+  list.push(email);
+  localStorage.setItem('hookwatch_waitlist', JSON.stringify(list));
+  msg.textContent = 'You\'re on the list! We\'ll be in touch soon. 🎉';
+  msg.className = 'form-msg success';
+  document.getElementById('emailInput').value = '';
+});
+</script>
+</body>
+</html>
